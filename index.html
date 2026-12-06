@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>البحث بالصورة - روائع منزلية (نسخة تجريبية)</title>
+<style>
+  :root { --yellow:#f9d34a; --orange:#e8702a; --red:#d62f2f; --blue:#1f6fd0; --ink:#222; --bg:#fffaf3; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, "Segoe UI", Tahoma, Arial, sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:#fff; border-bottom:3px solid var(--orange); padding:12px 14px; text-align:center; }
+  header h1 { margin:0; font-size:19px; color:var(--red); }
+  header p { margin:4px 0 0; font-size:12px; color:#777; }
+  .badge { display:inline-block; background:var(--yellow); color:#5a3d00; border-radius:10px; padding:2px 8px; font-size:11px; margin-top:6px; }
+  main { max-width:760px; margin:0 auto; padding:14px; }
+  .actions { display:flex; gap:10px; }
+  .btn { flex:1; border:0; border-radius:14px; padding:14px 8px; font-size:16px; font-weight:700; cursor:pointer; color:#fff; text-align:center; box-shadow:0 4px 0 rgba(0,0,0,.18); }
+  .btn.cam { background:var(--blue); }
+  .btn.gal { background:var(--yellow); color:#5a3d00; }
+  .btn[aria-disabled=true] { opacity:.45; pointer-events:none; }
+  input[type=file] { display:none; }
+  #status { margin:12px 0; padding:10px 12px; background:#fff; border-radius:12px; font-size:14px; line-height:1.6; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+  #bar { height:8px; background:#eee; border-radius:6px; overflow:hidden; margin-top:8px; display:none; }
+  #bar i { display:block; height:100%; width:0; background:var(--orange); transition:width .2s; }
+  #preview { display:none; width:92px; height:92px; object-fit:cover; border-radius:12px; border:2px solid var(--yellow); margin-bottom:6px; }
+  #note { display:none; margin:8px 0; padding:9px 12px; background:#fff3cd; border-radius:10px; font-size:14px; }
+  #dbg { font-size:11px; color:#888; margin:6px 0; direction:rtl; word-break:break-word; }
+  .grid { display:grid; grid-template-columns:repeat(2,1fr); gap:12px; margin-top:8px; }
+  .card { background:#fff; border-radius:16px; overflow:hidden; box-shadow:0 5px 10px rgba(0,0,0,.12); display:flex; flex-direction:column; }
+  .card img { width:100%; aspect-ratio:1/1; object-fit:cover; background:#f2f2f2; }
+  .card .b { padding:8px 9px 10px; display:flex; flex-direction:column; gap:6px; flex:1; }
+  .card .n { font-size:13.5px; line-height:1.5; min-height:40px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+  .card .p { color:var(--red); font-weight:800; font-size:15px; }
+  .card .p s { color:#999; font-weight:400; font-size:12px; margin-inline-start:6px; }
+  .card .sim { font-size:11px; color:#888; }
+  .wa { display:block; text-align:center; background:#25d366; color:#fff; text-decoration:none; border-radius:11px; padding:9px 4px; font-weight:700; font-size:14px; margin-top:auto; }
+  .lnk { text-align:center; font-size:12px; color:var(--blue); }
+  footer { text-align:center; font-size:11px; color:#999; padding:18px 12px 30px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>البحث بالصورة · روائع منزلية</h1>
+  <p>صوّر المنتج أو اختر صورة من المعرض وسنعرض أقرب المنتجات في المتجر</p>
+  <span class="badge">صفحة تجريبية، ليست جزءاً من الموقع</span>
+</header>
+<main>
+  <div class="actions">
+    <label class="btn cam" id="camBtn" aria-disabled="true">📷 التقاط صورة<input id="cam" type="file" accept="image/*" capture="environment"></label>
+    <label class="btn gal" id="galBtn" aria-disabled="true">🖼️ من المعرض<input id="gal" type="file" accept="image/*"></label>
+  </div>
+  <div id="status">اضغط الزر لتفعيل البحث بالصورة.<div id="bar"><i></i></div></div>
+  <button class="btn" id="start" style="width:100%;background:var(--orange);margin-bottom:8px">تفعيل البحث بالصورة (تنزيل حوالي 57 ميغابايت مرة واحدة)</button>
+  <noscript><div id="note" style="display:block">يلزم تفعيل JavaScript لتشغيل البحث بالصورة.</div></noscript>
+  <img id="preview" alt="">
+  <div id="note"></div>
+  <div id="dbg"></div>
+  <div class="grid" id="grid"></div>
+</main>
+<footer><div id="mirrors" style="margin-bottom:8px">روابط بديلة: <a href="https://wadeamohamedsh-hue.github.io/rawai-photo-search-test/">github.io</a> · <a href="https://raw.githack.com/wadeamohamedsh-hue/rawai-photo-search-test/dist/index.html">githack</a></div>يعمل داخل المتصفح فقط: الصورة لا تُرفع لأي خادم. أول مرة يتم تنزيل نموذج التعرف (حوالي 45 ميغابايت) ثم يُحفظ على الجهاز.</footer>
+
+<script>
+(() => {
+'use strict';
+const WA = '967733510003';
+const BASE = new URL('./', location.href).href;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function loadScript(src) { return new Promise((res, rej) => { const e = document.createElement('script'); e.src = src; e.onload = res; e.onerror = () => rej(new Error('تعذر تحميل ' + src)); document.head.appendChild(e); }); }
+const S = 256, DIM = 512, MIN_COS = 0.22, CONF = 0.45;
+const $ = id => document.getElementById(id);
+const status = (t) => { $('status').firstChild.textContent = t; };
+let session = null, cat = null, V = null, owner = null, centroids = null;
+const dbg = { engine: 'لم يبدأ', self: '', top: '' };
+const showDbg = () => { $('dbg').textContent = 'المحرك: ' + dbg.engine + (dbg.self ? ' · اختبار ذاتي ' + dbg.self : '') + (dbg.top ? ' · أعلى تشابه ' + dbg.top : ''); };
+
+function b64ToBytes(b64) { const s = atob(b64); const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
+
+async function openCache() { try { return await caches.open('rawai-model-v2'); } catch (e) { return null; } }
+async function modelManifest() { const r = await fetch(BASE + 'model/parts.json'); if (!r.ok) throw new Error('model manifest http ' + r.status); return r.json(); }
+async function modelIsCached() {
+  try { const c = await openCache(); if (!c) return false; const m = await modelManifest();
+    for (const p of m.parts) if (!(await c.match(BASE + 'model/' + p.name))) return false; return true; } catch (e) { return false; }
+}
+async function loadModel() {
+  const cache = await openCache();
+  const man = await modelManifest();
+  const bufs = []; let got = 0;
+  $('bar').style.display = 'block';
+  for (let i = 0; i < man.parts.length; i++) {
+    const p = man.parts[i], url = BASE + 'model/' + p.name;
+    let resp = cache ? await cache.match(url) : null, ab = null;
+    if (resp) ab = await resp.arrayBuffer();
+    else {
+      let err;
+      for (let t = 0; t < 4 && !ab; t++) {
+        try {
+          status('تنزيل نموذج التعرف: جزء ' + (i + 1) + ' من ' + man.parts.length + (t ? ' (إعادة المحاولة ' + t + ')' : ''));
+          const r = await fetch(url); if (!r.ok) throw new Error('http ' + r.status);
+          const x = await r.arrayBuffer(); if (x.byteLength !== p.size) throw new Error('حجم غير صحيح');
+          if (cache) await cache.put(url, new Response(x.slice(0)));
+          ab = x;
+        } catch (e) { err = e; await sleep(1500 * (t + 1)); }
+      }
+      if (!ab) throw new Error('تعثر تنزيل الجزء ' + (i + 1) + ' (' + (err && err.message) + '). اضغط الزر للمتابعة، الأجزاء المحملة محفوظة.');
+    }
+    bufs.push(new Uint8Array(ab)); got += ab.byteLength;
+    $('bar').firstChild.style.width = Math.min(100, got / man.total * 100).toFixed(0) + '%';
+  }
+  $('bar').style.display = 'none';
+  const all = new Uint8Array(got); let o = 0; for (const b of bufs) { all.set(b, o); o += b.length; }
+  return all.buffer;
+}
+
+function embedCanvas(c) {
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  const d = ctx.getImageData(0, 0, S, S).data;
+  const p = S * S, f = new Float32Array(3 * p);
+  for (let i = 0; i < p; i++) { f[i] = d[i * 4] / 255; f[p + i] = d[i * 4 + 1] / 255; f[2 * p + i] = d[i * 4 + 2] / 255; }
+  return f;
+}
+function drawTo(src, sx, sy, sw, sh, flip) {
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.fillStyle = '#fff'; x.fillRect(0, 0, S, S);
+  x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+  if (flip) { x.translate(S, 0); x.scale(-1, 1); }
+  x.drawImage(src, sx, sy, sw, sh, 0, 0, S, S);
+  return c;
+}
+async function embedFloat(f) {
+  const t = new ort.Tensor('float32', f, [1, 3, S, S]);
+  const out = await session.run({ [session.inputNames[0]]: t });
+  const v = Float32Array.from(out[session.outputNames[0]].data);
+  let n = 0; for (const x of v) n += x * x; n = Math.sqrt(n) || 1;
+  for (let i = 0; i < v.length; i++) v[i] /= n;
+  return v;
+}
+function buildViews(src) {
+  const w = src.width, h = src.height, side = Math.min(w, h);
+  const cx = Math.floor((w - side) / 2), cy = Math.floor((h - side) / 2), k = Math.floor(side * 0.7);
+  return [
+    drawTo(src, 0, 0, w, h, false),                       // whole photo, squashed like the CI catalog images
+    drawTo(src, cx, cy, side, side, false),               // center square
+    drawTo(src, cx, cy, side, side, true),                // mirrored
+    drawTo(src, cx + Math.floor((side - k) / 2), cy + Math.floor((side - k) / 2), k, k, false) // 70% center crop
+  ];
+}
+const dotQ = (q, off) => { let s = 0; for (let i = 0; i < DIM; i++) s += q[i] * V[off + i]; return s / 127; };
+
+function buildCentroids() {
+  const P = cat.products, n = P.length, freq = new Map();
+  for (const p of P) for (const c of p.cats) freq.set(c, (freq.get(c) || 0) + 1);
+  const generic = Math.floor(n / 6), sums = new Map();
+  for (let e = 0; e < owner.length; e++) {
+    for (const c of P[owner[e]].cats) {
+      if ((freq.get(c) || 0) > generic) continue;
+      let s = sums.get(c); if (!s) { s = new Float32Array(DIM); sums.set(c, s); }
+      for (let i = 0; i < DIM; i++) s[i] += V[e * DIM + i] / 127;
+    }
+  }
+  for (const s of sums.values()) { let m = 0; for (const x of s) m += x * x; m = Math.sqrt(m) || 1; for (let i = 0; i < DIM; i++) s[i] /= m; }
+  centroids = sums;
+}
+
+function rank(views) {
+  const P = cat.products, E = owner.length;
+  const scoreByProduct = new Float32Array(P.length).fill(-9);
+  for (let e = 0; e < E; e++) {
+    let best = -9, sum = 0;
+    for (const q of views) { const c = dotQ(q, e * DIM); if (c > best) best = c; sum += c; }
+    const sc = 0.6 * best + 0.4 * (sum / views.length);
+    if (sc > scoreByProduct[owner[e]]) scoreByProduct[owner[e]] = sc;
+  }
+  const mean = new Float32Array(DIM);
+  for (const q of views) for (let i = 0; i < DIM; i++) mean[i] += q[i];
+  let m = 0; for (const x of mean) m += x * x; m = Math.sqrt(m) || 1; for (let i = 0; i < DIM; i++) mean[i] /= m;
+  const cs = new Map();
+  for (const [c, v] of centroids) { let d = 0; for (let i = 0; i < DIM; i++) d += v[i] * mean[i]; cs.set(c, d); }
+  const res = [];
+  let top = -9;
+  for (let i = 0; i < P.length; i++) {
+    const s = scoreByProduct[i]; if (s < -8) continue;
+    if (s > top) top = s;
+    let bc = -1; for (const c of P[i].cats) { const x = cs.get(c); if (x !== undefined && x > bc) bc = x; }
+    res.push({ i, s: bc < 0 ? s : 0.6 * s + 0.4 * bc, raw: s });
+  }
+  res.sort((a, b) => b.s - a.s);
+  return { res, top };
+}
+
+const money = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' ر.ي';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function render(list, top) {
+  const grid = $('grid'); grid.innerHTML = '';
+  const note = $('note');
+  if (top < MIN_COS) { note.style.display = 'block'; note.textContent = 'لم نجد منتجات قريبة من هذه الصورة. جرّب صورة أوضح للمنتج.'; return; }
+  const low = top < CONF;
+  note.style.display = low ? 'block' : 'none';
+  if (low) note.textContent = 'لم نجد تطابقاً مؤكداً لصورتك، هذه أقرب المنتجات في المتجر';
+  for (const r of list.slice(0, low ? 12 : 24)) {
+    const p = cat.products[r.i];
+    const price = p.special && p.special < p.price ? `${money(p.special)}<s>${money(p.price)}</s>` : money(p.price);
+    const msg = 'مرحباً، أريد طلب هذا المنتج:\n' + p.name + '\n' + (p.url || '');
+    const a = document.createElement('div'); a.className = 'card';
+    a.innerHTML = `<img loading="lazy" src="${esc(p.image)}" alt=""><div class="b"><div class="n">${esc(p.name)}</div><div class="p">${price}</div><div class="sim">تشابه ${(r.raw).toFixed(2)}</div><a class="wa" target="_blank" rel="noopener" href="https://wa.me/${WA}?text=${encodeURIComponent(msg)}">اطلب عبر واتساب</a>${p.url ? `<a class="lnk" target="_blank" rel="noopener" href="${esc(p.url)}">عرض في المتجر</a>` : ''}</div>`;
+    grid.appendChild(a);
+  }
+}
+
+async function search(file) {
+  if (!session) return;
+  $('grid').innerHTML = ''; $('note').style.display = 'none';
+  try {
+    status('جارٍ تحليل الصورة…');
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const pv = $('preview'); const pc = drawTo(bmp, 0, 0, bmp.width, bmp.height, false); pv.src = pc.toDataURL('image/jpeg', 0.7); pv.style.display = 'block';
+    const t0 = performance.now();
+    const views = [];
+    for (const c of buildViews(bmp)) views.push(await embedFloat(embedCanvas(c)));
+    const { res, top } = rank(views);
+    const ms = Math.round(performance.now() - t0);
+    dbg.top = top.toFixed(2) + ' · ' + ms + ' مللي ثانية'; showDbg();
+    status(top < MIN_COS ? 'لا توجد نتائج قريبة' : 'أقرب المنتجات لصورتك:');
+    render(res, top);
+  } catch (e) { status('تعذر تحليل الصورة: ' + e.message); dbg.engine = 'فشل البحث: ' + e.message; showDbg(); }
+}
+
+let starting = false;
+async function init() {
+  if (starting) return; starting = true; $('start').style.display = 'none';
+  try {
+    const r = await fetch(BASE + 'data/catalog.json'); if (!r.ok) throw new Error('catalog http ' + r.status);
+    cat = await r.json(); V = new Int8Array(b64ToBytes(cat.vectors).buffer); owner = cat.owner; buildCentroids();
+    dbg.engine = 'قائمة المنتجات جاهزة (' + cat.products.length + ' منتج، ' + owner.length + ' صورة)'; showDbg();
+    status('جارٍ تحميل محرك التشغيل…');
+    await loadScript(BASE + 'lib/ort.min.js');
+    ort.env.wasm.wasmPaths = BASE + 'lib/';
+    ort.env.wasm.numThreads = 1;
+    status('جارٍ تجهيز نموذج التعرف…');
+    const buf = await loadModel();
+    status('جارٍ تشغيل النموذج…');
+    session = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+    // Self-test: bundled catalog photo through the same browser pipeline vs the CI reference vector.
+    const img = new Image(); img.src = BASE + 'data/selftest.jpg'; await img.decode();
+    const mine = await embedFloat(embedCanvas(drawTo(img, 0, 0, img.naturalWidth, img.naturalHeight, false)));
+    const ref = new Float32Array(b64ToBytes(cat.selftest).buffer);
+    let d = 0; for (let i = 0; i < DIM; i++) d += mine[i] * ref[i];
+    dbg.self = d.toFixed(3); dbg.engine = 'جاهز'; showDbg();
+    $('camBtn').setAttribute('aria-disabled', 'false'); $('galBtn').setAttribute('aria-disabled', 'false');
+    status('جاهز. صوّر المنتج أو اختر صورة.');
+    window.__ready = { self: d, products: cat.products.length };
+  } catch (e) {
+    dbg.engine = 'فشل: ' + e.message; showDbg(); status('تعذر تجهيز البحث بالصورة: ' + e.message);
+    starting = false; $('start').style.display = 'block'; $('start').textContent = 'إعادة المحاولة / متابعة التنزيل';
+  }
+}
+$('cam').addEventListener('change', e => { if (e.target.files[0]) search(e.target.files[0]); e.target.value = ''; });
+$('gal').addEventListener('change', e => { if (e.target.files[0]) search(e.target.files[0]); e.target.value = ''; });
+window.__search = search;
+$('start').addEventListener('click', init);
+modelIsCached().then(c => { if (c) init(); });
+})();
+</script>
+</body>
+</html>
