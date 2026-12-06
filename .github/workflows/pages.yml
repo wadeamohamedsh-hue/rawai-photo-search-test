@@ -1,0 +1,45 @@
+name: Deploy photo search test page
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Download MobileCLIP-S0 image model (fp32, sha256 pinned)
+        run: |
+          curl -sL "https://huggingface.co/Xenova/mobileclip_s0/resolve/main/onnx/vision_model.onnx" -o model.onnx
+          echo "17d3c037b1d488c10c50e09f6009ea5a198caef4e0e8f4ea5617b7cb2d067ac0  model.onnx" | sha256sum -c -
+      - name: Precompute product embeddings
+        run: |
+          pip install --quiet "numpy<2" onnxruntime pillow
+          python compute.py
+      - name: Assemble site
+        run: |
+          cp index.html site/index.html
+          ls -l site site/data
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4
