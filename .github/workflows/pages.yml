@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 concurrency:
@@ -26,10 +26,32 @@ jobs:
         run: |
           pip install --quiet "numpy<2" onnxruntime pillow
           python compute.py
-      - name: Assemble site
+      - name: Assemble self-hosted site (runtime + model in 11 MB parts, no third-party CDNs)
         run: |
           cp index.html site/index.html
-          ls -l site site/data
+          mkdir -p site/lib site/model
+          (cd /tmp && npm pack onnxruntime-web@1.20.1 >/dev/null && tar xzf onnxruntime-web-1.20.1.tgz)
+          cp /tmp/package/dist/ort.min.js /tmp/package/dist/ort-wasm-simd-threaded.mjs /tmp/package/dist/ort-wasm-simd-threaded.wasm site/lib/
+          split -b 11534336 -d -a 2 model.onnx site/model/part
+          python3 - <<'PY'
+          import json, os
+          d = "site/model"
+          parts = sorted(f for f in os.listdir(d) if f.startswith("part"))
+          json.dump({"parts": [{"name": f, "size": os.path.getsize(os.path.join(d, f))} for f in parts],
+                     "total": sum(os.path.getsize(os.path.join(d, f)) for f in parts)}, open(d + "/parts.json", "w"))
+          print(open(d + "/parts.json").read())
+          PY
+          touch site/.nojekyll
+          ls -lR site | head -40
+      - name: Publish site files to branch dist (mirror source for githack)
+        run: |
+          cp -r site /tmp/dist && cd /tmp/dist
+          git init -q -b dist
+          git config user.name "photo-search-ci"
+          git config user.email "ci@users.noreply.github.com"
+          git add -A
+          git commit -qm "Built site"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" dist
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
