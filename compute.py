@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CI: embed every store product photo with MobileCLIP-S0 (same preprocessing as the Android app)
 and write site/data/catalog.json. Read-only GETs against the public store feed and its images."""
-import base64, concurrent.futures as cf, io, json, os, sys, urllib.parse, urllib.request
+import base64, concurrent.futures as cf, io, json, os, sys, time, urllib.parse, urllib.request
 import numpy as np
 import onnxruntime as ort
 from PIL import Image
@@ -14,9 +14,22 @@ sess = ort.InferenceSession("model.onnx", providers=["CPUExecutionProvider"])
 name = sess.get_inputs()[0].name
 
 
-def get(url):
+FAILS = []
+
+
+def get(url, tries=4):
     u = urllib.parse.quote(urllib.parse.urljoin(BASE, url), safe=":/%?&=")
-    return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=40).read()
+    last = None
+    for a in range(tries):
+        try:
+            time.sleep(0.12)
+            return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=40).read()
+        except Exception as e:  # noqa: BLE001
+            last = e
+            time.sleep(2 * (a + 1))
+    if len(FAILS) < 8:
+        FAILS.append(f"{u[:90]} -> {last}")
+    raise last
 
 
 def embed(im):
@@ -53,7 +66,7 @@ def fetch_imgs(p):
 
 meta, vecs, owner = [], [], []
 selftest = None
-with cf.ThreadPoolExecutor(4) as ex:
+with cf.ThreadPoolExecutor(2) as ex:
     for n, (p, imgs) in enumerate(zip(products, ex.map(fetch_imgs, products))):
         if not imgs or imgs[0][1] is None:
             continue
@@ -77,6 +90,9 @@ with cf.ThreadPoolExecutor(4) as ex:
         if n % 100 == 0:
             print("embedded", n, flush=True)
 
+print("sample fetch failures:", FAILS, flush=True)
+if len(meta) < 0.9 * len(products):
+    sys.exit(f"only {len(meta)} of {len(products)} products had a fetchable main image; not publishing an incomplete catalog")
 os.makedirs("site/data", exist_ok=True)
 selftest.save("site/data/selftest.jpg", quality=95)
 ref = embed(Image.open("site/data/selftest.jpg"))
