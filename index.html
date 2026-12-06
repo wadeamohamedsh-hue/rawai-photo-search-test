@@ -50,21 +50,23 @@
     <label class="btn cam" id="camBtn" aria-disabled="true">📷 التقاط صورة<input id="cam" type="file" accept="image/*" capture="environment"></label>
     <label class="btn gal" id="galBtn" aria-disabled="true">🖼️ من المعرض<input id="gal" type="file" accept="image/*"></label>
   </div>
-  <div id="status">جارٍ تحميل قائمة المنتجات…<div id="bar"><i></i></div></div>
+  <div id="status">اضغط الزر لتفعيل البحث بالصورة.<div id="bar"><i></i></div></div>
+  <button class="btn" id="start" style="width:100%;background:var(--orange);margin-bottom:8px">تفعيل البحث بالصورة (تنزيل حوالي 57 ميغابايت مرة واحدة)</button>
+  <noscript><div id="note" style="display:block">يلزم تفعيل JavaScript لتشغيل البحث بالصورة.</div></noscript>
   <img id="preview" alt="">
   <div id="note"></div>
   <div id="dbg"></div>
   <div class="grid" id="grid"></div>
 </main>
-<footer>يعمل داخل المتصفح فقط: الصورة لا تُرفع لأي خادم. أول مرة يتم تنزيل نموذج التعرف (حوالي 45 ميغابايت) ثم يُحفظ على الجهاز.</footer>
+<footer><div id="mirrors" style="margin-bottom:8px">روابط بديلة: <a href="https://wadeamohamedsh-hue.github.io/rawai-photo-search-test/">github.io</a> · <a href="https://raw.githack.com/wadeamohamedsh-hue/rawai-photo-search-test/dist/index.html">githack</a></div>يعمل داخل المتصفح فقط: الصورة لا تُرفع لأي خادم. أول مرة يتم تنزيل نموذج التعرف (حوالي 45 ميغابايت) ثم يُحفظ على الجهاز.</footer>
 
-<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
 <script>
 (() => {
 'use strict';
 const WA = '967733510003';
-const MODEL_URL = 'https://huggingface.co/Xenova/mobileclip_s0/resolve/main/onnx/vision_model.onnx';
-const MODEL_BYTES = 45543630;
+const BASE = new URL('./', location.href).href;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function loadScript(src) { return new Promise((res, rej) => { const e = document.createElement('script'); e.src = src; e.onload = res; e.onerror = () => rej(new Error('تعذر تحميل ' + src)); document.head.appendChild(e); }); }
 const S = 256, DIM = 512, MIN_COS = 0.22, CONF = 0.45;
 const $ = id => document.getElementById(id);
 const status = (t) => { $('status').firstChild.textContent = t; };
@@ -74,27 +76,40 @@ const showDbg = () => { $('dbg').textContent = 'المحرك: ' + dbg.engine + (
 
 function b64ToBytes(b64) { const s = atob(b64); const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
 
+async function openCache() { try { return await caches.open('rawai-model-v2'); } catch (e) { return null; } }
+async function modelManifest() { const r = await fetch(BASE + 'model/parts.json'); if (!r.ok) throw new Error('model manifest http ' + r.status); return r.json(); }
+async function modelIsCached() {
+  try { const c = await openCache(); if (!c) return false; const m = await modelManifest();
+    for (const p of m.parts) if (!(await c.match(BASE + 'model/' + p.name))) return false; return true; } catch (e) { return false; }
+}
 async function loadModel() {
-  const cache = await caches.open('rawai-model-v1');
-  let resp = await cache.match(MODEL_URL);
-  if (!resp) {
-    const r = await fetch(MODEL_URL);
-    if (!r.ok) throw new Error('model http ' + r.status);
-    const total = +r.headers.get('content-length') || MODEL_BYTES;
-    const reader = r.body.getReader(); const parts = []; let got = 0;
-    $('bar').style.display = 'block';
-    for (;;) {
-      const { done, value } = await reader.read(); if (done) break;
-      parts.push(value); got += value.length;
-      $('bar').firstChild.style.width = Math.min(100, got / total * 100).toFixed(0) + '%';
-      status('تنزيل نموذج التعرف (مرة واحدة فقط) ' + (got / 1048576).toFixed(0) + ' / ' + (total / 1048576).toFixed(0) + ' ميغابايت');
+  const cache = await openCache();
+  const man = await modelManifest();
+  const bufs = []; let got = 0;
+  $('bar').style.display = 'block';
+  for (let i = 0; i < man.parts.length; i++) {
+    const p = man.parts[i], url = BASE + 'model/' + p.name;
+    let resp = cache ? await cache.match(url) : null, ab = null;
+    if (resp) ab = await resp.arrayBuffer();
+    else {
+      let err;
+      for (let t = 0; t < 4 && !ab; t++) {
+        try {
+          status('تنزيل نموذج التعرف: جزء ' + (i + 1) + ' من ' + man.parts.length + (t ? ' (إعادة المحاولة ' + t + ')' : ''));
+          const r = await fetch(url); if (!r.ok) throw new Error('http ' + r.status);
+          const x = await r.arrayBuffer(); if (x.byteLength !== p.size) throw new Error('حجم غير صحيح');
+          if (cache) await cache.put(url, new Response(x.slice(0)));
+          ab = x;
+        } catch (e) { err = e; await sleep(1500 * (t + 1)); }
+      }
+      if (!ab) throw new Error('تعثر تنزيل الجزء ' + (i + 1) + ' (' + (err && err.message) + '). اضغط الزر للمتابعة، الأجزاء المحملة محفوظة.');
     }
-    const buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
-    await cache.put(MODEL_URL, new Response(buf, { headers: { 'content-type': 'application/octet-stream' } }));
-    $('bar').style.display = 'none';
-    return buf.buffer;
+    bufs.push(new Uint8Array(ab)); got += ab.byteLength;
+    $('bar').firstChild.style.width = Math.min(100, got / man.total * 100).toFixed(0) + '%';
   }
-  return await resp.arrayBuffer();
+  $('bar').style.display = 'none';
+  const all = new Uint8Array(got); let o = 0; for (const b of bufs) { all.set(b, o); o += b.length; }
+  return all.buffer;
 }
 
 function embedCanvas(c) {
@@ -211,19 +226,23 @@ async function search(file) {
   } catch (e) { status('تعذر تحليل الصورة: ' + e.message); dbg.engine = 'فشل البحث: ' + e.message; showDbg(); }
 }
 
+let starting = false;
 async function init() {
+  if (starting) return; starting = true; $('start').style.display = 'none';
   try {
-    const r = await fetch('data/catalog.json'); if (!r.ok) throw new Error('catalog http ' + r.status);
+    const r = await fetch(BASE + 'data/catalog.json'); if (!r.ok) throw new Error('catalog http ' + r.status);
     cat = await r.json(); V = new Int8Array(b64ToBytes(cat.vectors).buffer); owner = cat.owner; buildCentroids();
     dbg.engine = 'قائمة المنتجات جاهزة (' + cat.products.length + ' منتج، ' + owner.length + ' صورة)'; showDbg();
-    ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+    status('جارٍ تحميل محرك التشغيل…');
+    await loadScript(BASE + 'lib/ort.min.js');
+    ort.env.wasm.wasmPaths = BASE + 'lib/';
     ort.env.wasm.numThreads = 1;
     status('جارٍ تجهيز نموذج التعرف…');
     const buf = await loadModel();
     status('جارٍ تشغيل النموذج…');
     session = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
     // Self-test: bundled catalog photo through the same browser pipeline vs the CI reference vector.
-    const img = new Image(); img.src = 'data/selftest.jpg'; await img.decode();
+    const img = new Image(); img.src = BASE + 'data/selftest.jpg'; await img.decode();
     const mine = await embedFloat(embedCanvas(drawTo(img, 0, 0, img.naturalWidth, img.naturalHeight, false)));
     const ref = new Float32Array(b64ToBytes(cat.selftest).buffer);
     let d = 0; for (let i = 0; i < DIM; i++) d += mine[i] * ref[i];
@@ -233,12 +252,14 @@ async function init() {
     window.__ready = { self: d, products: cat.products.length };
   } catch (e) {
     dbg.engine = 'فشل: ' + e.message; showDbg(); status('تعذر تجهيز البحث بالصورة: ' + e.message);
+    starting = false; $('start').style.display = 'block'; $('start').textContent = 'إعادة المحاولة / متابعة التنزيل';
   }
 }
 $('cam').addEventListener('change', e => { if (e.target.files[0]) search(e.target.files[0]); e.target.value = ''; });
 $('gal').addEventListener('change', e => { if (e.target.files[0]) search(e.target.files[0]); e.target.value = ''; });
 window.__search = search;
-init();
+$('start').addEventListener('click', init);
+modelIsCached().then(c => { if (c) init(); });
 })();
 </script>
 </body>
